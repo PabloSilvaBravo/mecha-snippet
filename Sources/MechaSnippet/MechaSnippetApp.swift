@@ -4,9 +4,13 @@ import SwiftUI
 struct MechaSnippetApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var state = AppState.shared
+    /// Desde el 11-dic-2026 el menú de snippets vive en el Mirador (ClaudeUsageBar) y las
+    /// tijeras no ocupan lugar en la barra. Para volver a verlas:
+    /// open -g "mechasnippet://icono" (o defaults write io.github.pablosilvabravo.mechasnippet mostrarIcono -bool true)
+    @AppStorage("mostrarIcono") private var mostrarIcono = false
 
     var body: some Scene {
-        MenuBarExtra("Mecha Snippet", systemImage: "scissors") {
+        MenuBarExtra("Mecha Snippet", systemImage: "scissors", isInserted: $mostrarIcono) {
             Button("Buscar snippet  (//)") { state.showPanel() }
             Divider()
             Button("Nuevo snippet…") { state.showQuickAdd() }

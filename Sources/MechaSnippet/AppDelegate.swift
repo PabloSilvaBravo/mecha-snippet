@@ -7,6 +7,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let env = ProcessInfo.processInfo.environment
         let state = AppState.shared
 
+        // Órdenes por URL (mechasnippet://...), las manda el Mirador. Se registra aquí,
+        // después de que SwiftUI arma la app, para que nadie pise este manejador.
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(handleURL(_:reply:)),
+            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL)
+        )
+
         func after(_ seconds: Double, _ action: @escaping @MainActor () -> Void) {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(seconds))
@@ -26,5 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 state.requestPermissions()
             }
         }
+    }
+
+    @objc func handleURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let s = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+              let url = URL(string: s) else { return }
+        Task { @MainActor in AppState.shared.handle(url) }
     }
 }

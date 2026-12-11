@@ -14,6 +14,11 @@ enum Paths {
         appSupportDir.appendingPathComponent("snippets.json")
     }
 
+    /// Existe mientras la detección de '//' está en pausa (la lee el Mirador).
+    static var pausedMarkerURL: URL {
+        appSupportDir.appendingPathComponent("pausada")
+    }
+
     /// Copia el ejemplo embebido la primera vez. El JSON vive en
     /// Contents/Resources/ del bundle (lo copia el script de empaquetado),
     /// así que se lee con Bundle.main, sin resource bundles anidados.

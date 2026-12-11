@@ -18,6 +18,7 @@ final class AppState: ObservableObject {
 
     private init() {
         Paths.seedIfNeeded()
+        try? FileManager.default.removeItem(at: Paths.pausedMarkerURL)  // la pausa no sobrevive a un reinicio
         store = SnippetStore(fileURL: Paths.snippetsURL)
         hotkey = HotkeyMonitor { [weak self] in self?.onTrigger() }
         hotkey.start()
@@ -143,6 +144,58 @@ final class AppState: ObservableObject {
     func togglePause() {
         paused.toggle()
         hotkey.enabled = !paused
+        // El Mirador lee esta marca para ofrecer «Pausar» o «Reanudar»
+        if paused {
+            FileManager.default.createFile(atPath: Paths.pausedMarkerURL.path, contents: Data())
+        } else {
+            try? FileManager.default.removeItem(at: Paths.pausedMarkerURL)
+        }
+    }
+
+    /// Órdenes del Mirador (11-dic-2026): mechasnippet://buscar | nuevo | gestionar |
+    /// recargar | pausar | icono | pegar/<nombre del snippet>.
+    func handle(_ url: URL) {
+        guard url.scheme == "mechasnippet" else { return }
+        switch url.host ?? "" {
+        case "buscar": showPanel()
+        case "nuevo": showQuickAdd()
+        case "gestionar": showManager()
+        case "recargar": reload()
+        case "pausar": togglePause()
+        case "icono":
+            let d = UserDefaults.standard
+            d.set(!d.bool(forKey: "mostrarIcono"), forKey: "mostrarIcono")
+        case "pegar":
+            let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.path ?? ""
+            paste(named: String(path.dropFirst()))
+        default:
+            NSLog("[mecha] orden desconocida: \(url.absoluteString)")
+        }
+    }
+
+    /// Pega un snippet elegido en el menú del Mirador en la app que tiene el cursor. A
+    /// diferencia de `insert`, no hay '//' que borrar. Pega aunque la detección esté en
+    /// pausa: es un clic a propósito.
+    func paste(named name: String) {
+        var found = store.snippets.first { $0.name == name }
+        if found == nil {
+            store.load()
+            found = store.snippets.first { $0.name == name }
+        }
+        guard let s = found else {
+            NSLog("[mecha] no existe el snippet pedido")
+            return
+        }
+        hotkey.suspended = true
+        // 0,4 s: que el menú del Mirador termine de cerrarse antes del Cmd+V; con menos, el
+        // pegado se perdió en las pruebas del 11-dic-2026 aunque la orden había llegado.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            Inserter.insert(s.content, backspaces: 0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self?.hotkey.reset()
+                self?.hotkey.suspended = false
+            }
+        }
     }
 
     func toggleLaunchAtLogin() {
